@@ -99,6 +99,14 @@ function calculaAsis(f, jor) {
   }
   r.m = m; return r;
 }
+// ausencias justificadas: nombre, días que fija la ley (0 = los que se acuerden) y forma de contar: h, días hábiles; c, días corridos
+const AUS = { SG: ['Permiso sin goce', 0, 'h'], CG: ['Permiso con goce', 0, 'h'], CO: ['Compensado', 0, 'h'], V: ['Vacaciones', 0, 'h'], M: ['Licencia médica', 0, 'c'], MA: ['Matrimonio', 5, 'h'], NA: ['Nacimiento', 5, 'h'], FH: ['Fallecimiento de hijo o hija', 10, 'c'], FC: ['Fallecimiento de cónyuge o conviviente civil', 7, 'c'], FP: ['Fallecimiento de padre, madre o hermano', 4, 'h'], FG: ['Fallecimiento de hijo en gestación', 7, 'h'] };
+// fechas que cubre una ausencia. esF dice si una fecha es feriado
+function diasAus(k, desde, hasta, esF) {
+  const n = AUS[k][1], c = AUS[k][2] === 'c', r = [];
+  for (let d = desde, i = 0; i < 200; i++, d = mas(d, 1)) { const w = new Date(d + 'T12:00:00Z').getUTCDay(); if (c || w > 0 && w < 6 && !esF(d)) r.push(d); if (n ? r.length >= n : d >= hasta) break; }
+  return r.length ? r : [desde];
+}
 const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const hoy = () => iso(new Date());
@@ -868,16 +876,16 @@ function planillaAsis(X, r) {
       fo(`IF(OR(H${k}="",I${k}=""),"",ROUND(MOD(I${k}-H${k},1)*24,2))`, H(f[14])),
       fo(`IF(OR(I${k}="",L${k}=""),"",ROUND((MOD(L${k}-I${k},1)-IF(${col},0,MOD(K${k}-J${k},1)))*24,2))`, tr),
       fo(`IF(O${k}="","",IF(OR(X${k}<>"",WEEKDAY(A${k},2)>5),0,ROUND(MIN(${J}3)/24,MAX(0,MIN(L${k}+IF(L${k}<I${k},1,0),${J}2))-MAX(I${k},${J}1)))-IF(${col},0,MAX(0,MIN(K${k},${J}2))-MAX(J${k},${J}1)))))*24,2)))`, H(f[15])),
-      fo(`IF(O${k}="","",ROUND(O${k}-P${k},2))`, H(f[16])), fo(`IF(OR(L${k}="",M${k}=""),"",ROUND(MOD(M${k}-L${k},1)*24,2))`, H(f[17])), x(f[18]), x(f[19]), x(f[20]), x(f[21]), x(f[22]), x(r.feriados[f[0]] || '')];
+      fo(`IF(O${k}="","",ROUND(O${k}-P${k},2))`, H(f[16])), fo(`IF(OR(L${k}="",M${k}=""),"",ROUND(MOD(M${k}-L${k},1)*24,2))`, H(f[17])), x(f[18]), x(f[19]), x(f[20]), x(f[21]), x(f[22]), x(r.feriados[f[0]] || ''), f[23] ? { ...D, v: dia(f[23]) } : null, f[24] ? { ...D, v: dia(f[24]) } : null];
   });
-  X.utils.book_append_sheet(B, hoja(['Fecha', 'Centro de costo', 'Proyecto', 'Trabajador', 'Empresa', 'Estado', 'Lugar', 'Citación', 'Entrada', 'Sale a colación', 'Vuelve de colación', 'Salida', 'Regreso', 'Traslado ida (h)', 'Trabajadas (h)', 'Ordinarias (h)', 'Extras (h)', 'Traslado regreso (h)', 'Extras autorizadas', 'Planificado', 'Observación', 'Registró', 'Actualizado', 'Feriado'], L, [11, 11, 30, 24, 13, 13, 28, 9, 9, 10, 10, 9, 9, 11, 11, 11, 10, 12, 12, 11, 28, 18, 16, 16]), 'Detalle diario');
+  X.utils.book_append_sheet(B, hoja(['Fecha', 'Centro de costo', 'Proyecto', 'Trabajador', 'Empresa', 'Estado', 'Lugar', 'Citación', 'Entrada', 'Sale a colación', 'Vuelve de colación', 'Salida', 'Regreso', 'Traslado ida (h)', 'Trabajadas (h)', 'Ordinarias (h)', 'Extras (h)', 'Traslado regreso (h)', 'Extras autorizadas', 'Planificado', 'Observación', 'Registró', 'Actualizado', 'Feriado', 'Permiso desde', 'Permiso hasta'], L, [11, 11, 30, 24, 13, 13, 28, 9, 9, 10, 10, 9, 9, 11, 11, 11, 10, 12, 12, 11, 28, 18, 16, 16, 13, 13]), 'Detalle diario');
   const R = c => `'Detalle diario'!$${c}$2:$${c}$${n}`, V = f => f.reduce((s, y) => s + (Number(y) || 0), 0), g = {}, w = {};
   for (const f of F) { (g[f[4]] ??= []).push(f); const l = dia(f[0]) - (new Date(f[0] + 'T12:00:00Z').getUTCDay() + 6) % 7; (w[l + '|' + f[4]] ??= []).push(f) }
   const su = (l, c) => H(V(l.map(f => f[c]))), nu = l => l.filter(f => f[6] !== 'Sin registrar');
-  X.utils.book_append_sheet(B, hoja(['Trabajador', 'Empresa', 'Días presente', 'Ausencias', 'Permisos', 'Licencias', 'Sin registrar', 'Ordinarias (h)', 'Extras (h)', 'Extras sin autorizar (h)', 'Traslados (h)'], Object.keys(g).sort((a, b) => a.localeCompare(b, 'es')).map((t, i) => {
-    const l = g[t], k = i + 2, ce = e => ({ t: 'n', v: l.filter(f => f[6] === e).length, f: `COUNTIFS(${R('D')},$A${k},${R('F')},"${e}")` }), sm = (c, m = '') => `SUMIFS(${R(c)},${R('D')},$A${k}${m})`;
-    return [x(t), x(l[0][5]), ce('Presente'), ce('Ausente'), ce('Permiso'), ce('Licencia'), ce('Sin registrar'), fo(sm('P'), su(l, 15)), fo(sm('Q'), su(l, 16)), fo(sm('Q', `,${R('S')},"No"`), su(l.filter(f => f[18] !== 'Sí'), 16)), fo(sm('N') + '+' + sm('R'), H(V(l.map(f => f[14])) + V(l.map(f => f[17]))))];
-  }), [26, 14, 12, 11, 10, 10, 13, 13, 11, 20, 13]), 'Por trabajador');
+  X.utils.book_append_sheet(B, hoja(['Trabajador', 'Empresa', 'Días presente', 'Ausencias', 'Permiso sin goce', 'Permiso con goce', 'Compensado', 'Vacaciones', 'Licencia médica', 'Matrimonio', 'Nacimiento', 'Fallecimiento', 'Sin registrar', 'Ordinarias (h)', 'Extras (h)', 'Extras sin autorizar (h)', 'Traslados (h)'], Object.keys(g).sort((a, b) => a.localeCompare(b, 'es')).map((t, i) => {
+    const l = g[t], k = i + 2, ce = e => ({ t: 'n', v: l.filter(f => e.endsWith('*') ? f[6].startsWith(e.slice(0, -1)) : f[6] === e).length, f: `COUNTIFS(${R('D')},$A${k},${R('F')},"${e}")` }), sm = (c, m = '') => `SUMIFS(${R(c)},${R('D')},$A${k}${m})`;
+    return [x(t), x(l[0][5]), ...['Presente', 'Ausente', 'Permiso sin goce', 'Permiso con goce', 'Compensado', 'Vacaciones', 'Licencia médica', 'Matrimonio', 'Nacimiento', 'Fallecimiento*', 'Sin registrar'].map(ce), fo(sm('P'), su(l, 15)), fo(sm('Q'), su(l, 16)), fo(sm('Q', `,${R('S')},"No"`), su(l.filter(f => f[18] !== 'Sí'), 16)), fo(sm('N') + '+' + sm('R'), H(V(l.map(f => f[14])) + V(l.map(f => f[17]))))];
+  }), [26, 14, 12, 11, 15, 15, 12, 11, 14, 11, 11, 13, 13, 13, 11, 20, 13]), 'Por trabajador');
   X.utils.book_append_sheet(B, hoja(['Semana del', 'Trabajador', 'Ordinarias (h)', 'Extras (h)', 'Trabajadas (h)', 'Traslados (h)'], Object.keys(w).sort((a, b) => { const p = a.split('|'), q = b.split('|'); return p[0] - q[0] || p[1].localeCompare(q[1], 'es') }).map((z, i) => {
     const [lu, t] = z.split('|'), l = w[z], k = i + 2, sm = c => `SUMIFS(${R(c)},${R('D')},$B${k},${R('A')},">="&$A${k},${R('A')},"<"&$A${k}+7)`;
     return [{ ...D, v: +lu }, x(t), fo(sm('P'), su(l, 15)), fo(sm('Q'), su(l, 16)), fo(`C${k}+D${k}`, H(V(l.map(f => f[15])) + V(l.map(f => f[16])))), fo(sm('N') + '+' + sm('R'), H(V(l.map(f => f[14])) + V(l.map(f => f[17]))))];
@@ -887,7 +895,14 @@ function planillaAsis(X, r) {
   return B;
 }
 // ---------- asistencia diaria: el personal viene de la planificación del día ----------
-const MA = [['cit', 'Citación'], ['ent', 'Entrada'], ['ci', 'Sale a colación'], ['cf', 'Vuelve de colación'], ['sal', 'Salida'], ['reg', 'Regreso']], EA = [['P', 'Presente'], ['A', 'Ausente'], ['G', 'Permiso'], ['M', 'Licencia']];
+const MA = [['cit', 'Citación'], ['ent', 'Entrada'], ['ci', 'Sale a colación'], ['cf', 'Vuelve de colación'], ['sal', 'Salida'], ['reg', 'Regreso']], EA = [['P', 'Presente'], ['A', 'Ausente']];
+const tipoD = k => AUS[k][2] === 'c' ? 'corridos' : 'hábiles', cta = f => f.slice(8, 10) + '-' + f.slice(5, 7);
+const opAus = v => '<option value="">Permiso, licencia o vacaciones…</option>' + [['Permisos', k => !AUS[k][1]], ['Permisos que fija la ley', k => AUS[k][1]]].map(([t, f]) => `<optgroup label="${t}">${Object.keys(AUS).filter(f).map(k => `<option value="${k}" ${k === v ? 'selected' : ''}>${AUS[k][0]}${AUS[k][1] ? ` (${AUS[k][1]} días ${tipoD(k)})` : ''}</option>`).join('')}</optgroup>`).join('');
+const ausL = (x, d) => x.rp ? [d.fecha] : diasAus(x.es, d.fecha, x.ha || d.fecha, f => (d.fest || []).includes(f));
+function ausT(x, d) {
+  if (x.de && x.de < d.fecha) return `${AUS[x.es][0]}, del ${cta(x.de)} al ${cta(x.ha)}. Si volvió antes, marca Presente.`;
+  const l = ausL(x, d), n = l.length; if (!l.includes(d.fecha)) return 'Revisa: ' + AUS[x.es][0].toLowerCase() + ' debe empezar en un día hábil.'; return `${AUS[x.es][0]}. ${n === 1 ? 'Solo el ' + cta(l[0]) : `${n} días ${tipoD(x.es)}, del ${cta(l[0])} al ${cta(l[n - 1])}`}.`;
+}
 const AS = { s: {}, d: ls.get('asisd') || {}, b: ls.get('asis') || {}, err: {}, pide: {}, visto: {} };
 const hm = m => m === null || m === undefined ? '–' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
 const nomA = p => (p.nombre.includes(p.cc) ? '' : p.cc + ' ') + p.nombre;
@@ -905,6 +920,7 @@ function asBase(d, p) {
   const j = jornadaDe(d.fecha, d.feriado), m = {};
   for (const x of d.plan.filter(x => x.p === p.id)) m[slug(x.n)] = { n: x.n, e: x.e, he: x.he, lu: x.lu, np: false, es: '', cit: p.hora || '', ent: '', ci: j ? '13:00' : '', cf: j ? '14:00' : '', sal: '', reg: '', ob: '' };
   for (const x of d.reg.filter(x => x.p === p.id)) { const y = m[slug(x.n)]; m[slug(x.n)] = { ...x, he: y ? y.he : x.he, np: !y, lu: y ? y.lu : x.lu } }
+  for (const y of d.fuera || []) { const x = m[slug(y.n)]; if (x && y.p !== p.id && !x.es) Object.assign(x, { es: y.es, de: y.de < d.fecha ? y.de : mas(d.fecha, -1), ha: y.ha }) }
   return Object.values(m).sort((a, b) => a.n.localeCompare(b.n, 'es'));
 }
 const asK = (d, p) => d.fecha + '|' + p.id, asL = (d, p) => AS.b[asK(d, p)]?.l || asBase(d, p);
@@ -913,7 +929,7 @@ const asG = () => { Object.keys(AS.b).forEach(k => { if (k.slice(0, 10) < mas(ho
 const comun = (l, k) => { const c = {}; let r = '', n = 0; for (const x of l) if ((!x.es || x.es === 'P') && x[k]) { c[x[k]] = (c[x[k]] || 0) + 1; if (c[x[k]] > n) { n = c[x[k]]; r = x[k] } } return r };
 const asC = (x, d) => calculaAsis(x, jornadaDe(d.fecha, d.feriado));
 function asTxt(x, d) {
-  if (!x.es) return 'Sin marcar'; if (x.es !== 'P') return EA.find(e => e[0] === x.es)[1];
+  if (!x.es) return 'Sin marcar'; if (AUS[x.es]) return ausT(x, d); if (x.es !== 'P') return 'Ausente';
   const c = asC(x, d); if (c.err) return 'Revisa: ' + c.err + '.';
   return [x.ent ? '' : 'Falta la entrada', c.ida === null ? '' : 'Traslado de ida ' + hm(c.ida), c.ord === null ? (x.ent ? 'Falta la salida' : '') : 'Jornada ordinaria ' + hm(c.ord), c.ext ? 'Horas extras ' + hm(c.ext) + (x.he ? '' : ', sin autorizar') : '', c.falta > 0 ? 'Faltaron ' + hm(c.falta) + ' de la jornada' : '', c.vue === null ? '' : 'Traslado de regreso ' + hm(c.vue)].filter(Boolean).join('. ') + '.';
 }
@@ -968,8 +984,8 @@ function vAsis() {
   if (!d) return `<div class="hero"><div class="w"><h1>Asistencia</h1>${fe}<p role="status">${AS.err[f] ? h(AS.err[f]) : 'Cargando la planificación del día…'}</p>${AS.err[f] ? '<button data-a="asRe">Volver a intentar</button>' : ''}</div></div>`;
   const p = asP(d); if (!p) return `<div class="hero"><div class="w"><h1>Asistencia</h1>${fe}<p>No hay proyectos en Planificación.</p></div></div>`;
   const l = asL(d, p), con = asPs(d), [r1, r2, t] = asRes(l, d), j = jornadaDe(f, d.feriado), b = AS.b[asK(d, p)], libres = d.gente.filter(g => !l.some(x => slug(x.n) === slug(g.n)));
-  const carta = (x, i) => { const c = 'as' + i; return `<div class="it"><h3>${h(x.n)}</h3><p class="s" style="margin:2px 0 0">${[x.e, x.lu, slug(p.conductor || '') === slug(x.n) ? 'Conductor' : '', x.he ? 'Horas extras autorizadas' : '', x.np ? 'No estaba planificado' : ''].filter(Boolean).map(h).join('. ')}</p>
-    <div class="chips" style="margin:10px 0">${EA.map(([k, n]) => `<button type="button" data-a="asEs" data-i="${i}" data-v="${k}" aria-pressed="${x.es === k}">${n}</button>`).join('')}</div><p id="${c}t" class="${asMal(x, d) ? 'tag no' : 's'}" style="margin:0">${h(asTxt(x, d))}</p>
+  const carta = (x, i) => { const c = 'as' + i; return `<div class="it"><h3>${h(x.n)}</h3><p class="s" style="margin:2px 0 0">${[x.e, x.lu, slug(p.conductor || '') === slug(x.n) ? 'Conductor' : '', x.he ? 'Horas extras autorizadas' : '', x.np && !AUS[x.es] ? 'No estaba planificado' : ''].filter(Boolean).map(h).join('. ')}</p>
+    <div class="chips" style="margin:10px 0">${EA.map(([k, n]) => `<button type="button" data-a="asEs" data-i="${i}" data-v="${k}" aria-pressed="${x.es === k}">${n}</button>`).join('')}<select id="${c}au" data-as="au" data-i="${i}" aria-label="Permiso, licencia o vacaciones de ${h(x.n)}" style="flex:1 1 210px;width:auto;margin:0">${opAus(x.es)}</select></div>${AUS[x.es] && !AUS[x.es][1] && !(x.de && x.de < d.fecha) ? `<label style="margin:0 0 10px">Último día<input id="${c}ha" type="date" data-as="ha" data-i="${i}" min="${d.fecha}" max="${mas(d.fecha, 180)}" value="${h(x.ha || d.fecha)}"></label>` : ''}${x.es === 'NA' && !(x.de && x.de < d.fecha) ? `<label class="ch" style="margin:0 0 10px"><input id="${c}rp" type="checkbox" data-as="rp" data-i="${i}" ${x.rp ? 'checked' : ''}><span>Los toma repartidos en el primer mes<small style="display:block">Marca Nacimiento cada día que use.</small></span></label>` : ''}<p id="${c}t" class="${asMal(x, d) ? 'tag no' : 's'}" style="margin:0">${h(asTxt(x, d))}</p>
     ${x.es && x.es !== 'P' ? `<label style="margin:10px 0 0">Observación<input id="${c}o" data-as="ob" data-i="${i}" value="${h(x.ob)}" maxlength="200"></label>` : `<details style="border:0"><summary>Horario propio y observación</summary><div class="ash">${MA.map(([k, n]) => `<label>${n}${inH(c + k, x[k], `data-as="${k}" data-i="${i}"`)}</label>`).join('')}</div><label style="margin:0">Observación<input id="${c}o" data-as="ob" data-i="${i}" value="${h(x.ob)}" maxlength="200"></label></details>`}
     ${x.np ? `<button type="button" class="r" data-a="asQuita" data-v="${i}">${S.borrar === 'as' + i ? 'Toca otra vez para quitar' : 'Quitar'}</button>` : ''}</div>` };
   const gr = (t, z) => { const m = l.map((x, i) => [x, i]).filter(([x]) => z === /^Base/.test(x.lu)); return m.length ? `<h3 style="margin:18px 0 10px">${t} (${m.length})</h3>${m.map(([x, i]) => carta(x, i)).join('')}` : '' };
@@ -997,6 +1013,7 @@ function asCambia(el) {
   if (k === 'f') { if (v && v <= hoy()) { S.asf = v; AS.visto[v] = 0; S.err = ''; pinta() } return } if (k === 'p') { S.asp = v; S.err = ''; return pinta() } if (k === 'm') { S.asm = v; return }
   const d = asD(), e = asE(d, asP(d));
   if (k === 'n') { const g = d.gente.find(x => x.n === v); if (!g) return; const j = jornadaDe(d.fecha, d.feriado), y = d.plan.find(x => slug(x.n) === slug(v)), l = e.l; l.push({ n: g.n, e: g.e, he: !!y?.he, lu: 'Terreno', np: true, es: 'P', ob: '', ...Object.fromEntries(MA.map(([k]) => [k, comun(l, k)])), ...(j && !comun(l, 'ci') ? { ci: '13:00', cf: '14:00' } : {}) }); e.quita = e.quita.filter(x => slug(x) !== slug(v)); asG(); if (y) avisa(v + ' estaba planificado en ' + nomA(d.proyectos.find(p => p.id === y.p) || { nombre: 'otro proyecto', cc: '' }) + '. Allá márcalo como ausente si no trabajó.'); return pinta() }
+  if (k === 'au') { const x = e.l[el.dataset.i]; x.es = v; x.de = x.ha = ''; x.rp = false; S.err = ''; asG(); return pinta() } if (k === 'rp') { e.l[el.dataset.i].rp = el.checked; asG(); return pinta() } if (k === 'ha' && (!v || v < d.fecha)) return;
   if (k === 'g') asGrupo(el.dataset.g, v, el.dataset.ant); else e.l[el.dataset.i][k] = v;
   S.err = ''; asG(); asPinta();
 }
@@ -1143,15 +1160,15 @@ const A = {
     ocupado = false; if (!ok) return; S.e = null; avisa(GAS.pend ? (n === 2 ? 'NO debe iniciar trabajos. Sin internet el aviso no sale todavía: llama a jefatura.' : 'Encuesta guardada en este teléfono. Se enviará cuando vuelva internet.') : n === 2 ? 'Guardada. No debe iniciar trabajos; jefatura recibe un aviso.' : 'Encuesta guardada.'); return 1;
   },
   asRe: () => { const f = asF(); AS.err[f] = ''; AS.visto[f] = 0 }, asIr: v => { S.asp = v; S.err = ''; return 1 },
-  asEs: (v, e) => { const d = asD(), b = asE(d, asP(d)), x = b.l[e.i]; x.es = x.es === v ? '' : v; if (x.es === 'P') MA.forEach(([k]) => { if (!x[k]) x[k] = comun(b.l, k) }); S.err = ''; asG() },
+  asEs: (v, e) => { const d = asD(), b = asE(d, asP(d)), x = b.l[e.i]; x.es = x.es === v ? '' : v; x.de = x.ha = ''; x.rp = false; if (x.es === 'P') MA.forEach(([k]) => { if (!x[k]) x[k] = comun(b.l, k) }); S.err = ''; asG() },
   asTodos: () => { const d = asD(), b = asE(d, asP(d)); b.l.forEach(x => { if (!x.es) { x.es = 'P'; MA.forEach(([k]) => { if (!x[k]) x[k] = comun(b.l, k) }) } }); S.err = ''; asG() },
   asYa: v => { const n = new Date().toTimeString().slice(0, 5); asGrupo(v, n, $('#asg' + v).dataset.ant); S.err = ''; asG() },
   asQuita: v => dos('as' + v, () => { const d = asD(), b = asE(d, asP(d)), [x] = b.l.splice(+v, 1); b.quita.push(x.n); asG() }),
   async asGuarda() {
-    const d = asD(), p = asP(d), b = asE(d, p), l = b.l.filter(x => x.es), m = l.map(x => [x, x.es === 'P' ? asC(x, d).err : '']).find(x => x[1]), ya = d.fecha === hoy() ? new Date().toTimeString().slice(0, 5) : '99', fu = l.find(x => x.es === 'P' && (x.ent > ya || x.sal > ya || x.reg > ya));
-    S.err = !l.length && !b.quita.length ? 'Marca quién está presente antes de guardar.' : m ? `Revisa las horas de ${m[0].n}: ${m[1]}.` : fu ? `Revisa las horas de ${fu.n}: hay una hora que todavía no llega.` : ''; if (S.err) return;
+    const d = asD(), p = asP(d), b = asE(d, p), l = b.l.filter(x => x.es), m = l.map(x => [x, x.es === 'P' ? asC(x, d).err : AUS[x.es] && !(x.de && x.de < d.fecha) && !ausL(x, d).includes(d.fecha) ? 'el permiso debe empezar en un día hábil' : '']).find(x => x[1]), ya = d.fecha === hoy() ? new Date().toTimeString().slice(0, 5) : '99', fu = l.find(x => x.es === 'P' && (x.ent > ya || x.sal > ya || x.reg > ya));
+    S.err = !l.length && !b.quita.length ? 'Marca quién está presente antes de guardar.' : m ? `Revisa a ${m[0].n}: ${m[1]}.` : fu ? `Revisa las horas de ${fu.n}: hay una hora que todavía no llega.` : ''; if (S.err) return;
     ocupado = true; pinta(); let w; try { w = await GAS.guardaAsis({ fecha: d.fecha, pid: p.id, filas: l, quita: b.quita }) } catch (e) { S.err = 'No se pudo guardar: ' + e.message.replace(/^PERMISO:? ?/, '') + ' Lo que marcaste sigue en este teléfono.' } ocupado = false; if (!w) return;
-    const q = new Set([...l.map(x => slug(x.n)), ...b.quita.map(slug)]); d.reg = [...d.reg.filter(x => x.p !== p.id || !q.has(slug(x.n))), ...l.map(x => ({ ...x, p: p.id }))]; delete AS.b[asK(d, p)]; asG(); ls.set('asisd', AS.d);
+    const q = new Set([...l.map(x => slug(x.n)), ...b.quita.map(slug)]); d.reg = [...d.reg.filter(x => x.p !== p.id || !q.has(slug(x.n))), ...l.map(x => ({ ...x, p: p.id }))]; delete AS.b[asK(d, p)]; asG(); AS.visto = {}; if (w.pend) AS.visto[d.fecha] = 1; ls.set('asisd', AS.d);
     avisa(w.pend ? 'Asistencia guardada en este teléfono. Se enviará cuando vuelva internet.' : 'Asistencia guardada.');
   },
   asV: v => { S.asv = v; AS.visto = {}; return 1 }, asIrL: v => { S.ass = v; S.asv = 'libro'; return 1 }, asReL: () => { AS.visto['l' + asSem()] = 0; AS.err['l' + asSem()] = '' },
