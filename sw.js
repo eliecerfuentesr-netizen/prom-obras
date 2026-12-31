@@ -1,5 +1,5 @@
 // Guarda la aplicación en el teléfono para que abra sin internet.
-const V = 'prom-asistencia-9';
+const V = 'prom-asistencia-10';
 const BASE = ['./', 'index.html', 'inicio.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png', 'icono-512-recorte.png', 'icono-180.png', 'xlsx.full.min.js', 'docx.iife.js', 'pdf.min.js', 'pdf.worker.min.js', 'barlow-400.woff2', 'barlow-500.woff2', 'barlow-600.woff2', 'barlow-semi-600.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k !== V && k !== 'prom-extra').map(k => caches.delete(k)))).then(() => self.clients.claim())));
